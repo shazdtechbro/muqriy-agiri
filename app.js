@@ -153,6 +153,33 @@ q('prev-slide').addEventListener('click',()=>showSlide(slideIndex-1));
 q('next-slide').addEventListener('click',()=>showSlide(slideIndex+1));
 document.querySelector('.hero-controls').hidden=false;
 
+const countdownDate=q('countdown-date');
+const countdownClock=document.querySelector('.countdown-clock');
+const countdownTarget=Date.parse(countdownDate.dateTime);
+const countdownParts=Object.fromEntries([...countdownClock.querySelectorAll('[data-countdown]')].map(el=>[el.dataset.countdown,el]));
+if(Number.isFinite(countdownTarget)){
+ try{
+  const date=new Date(countdownTarget);
+  const localDay=new Intl.DateTimeFormat('en-NG',{timeZone:'Africa/Lagos',day:'numeric',month:'long',year:'numeric'}).format(date);
+  const localTime=new Intl.DateTimeFormat('en-NG',{timeZone:'Africa/Lagos',hour:'numeric',minute:'2-digit',hourCycle:'h12'}).format(date);
+  countdownDate.textContent=localDay+', '+localTime+' WAT';
+ }catch{}
+ countdownClock.hidden=false;
+ let timerId;
+ function updateCountdown(){
+  const total=Math.max(0,Math.ceil((countdownTarget-Date.now())/1000));
+  const values={days:Math.floor(total/86400),hours:Math.floor(total%86400/3600),minutes:Math.floor(total%3600/60),seconds:total%60};
+  for(const [key,value] of Object.entries(values))countdownParts[key].textContent=String(value).padStart(2,'0');
+  if(total===0){
+   if(timerId)clearInterval(timerId);
+   q('countdown-end').hidden=false;
+   return false;
+  }
+  return true;
+ }
+ if(updateCountdown())timerId=setInterval(updateCountdown,1000);
+}
+
 const featured=q('featured-tracks');
 const featuredNumbers=new Set([...featured.querySelectorAll('[data-audio]')].map(el=>Number(el.dataset.audio)));
 const additional=[];
