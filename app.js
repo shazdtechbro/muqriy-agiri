@@ -152,10 +152,10 @@ function showSlide(i){
 // Keep the slideshow quiet while its controls or links are being used.
 const hero=document.querySelector('.hero');
 const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-let autoTimer,userNavigated=false,hovering=false,inView=true;
+let autoTimer,userNavigated=false,inView=true,touchStart;
 function scheduleSlide(){
  window.clearTimeout(autoTimer);
- const running=slides.length>1&&!motion.matches&&!userNavigated&&!hovering&&inView&&!document.hidden;
+ const running=slides.length>1&&!motion.matches&&!userNavigated&&inView&&!document.hidden;
  q('slide-status').setAttribute('aria-live',running?'off':'polite');
  if(running)autoTimer=window.setTimeout(()=>{
   showSlide(slideIndex+1);
@@ -167,10 +167,24 @@ function moveSlide(step){
  scheduleSlide();
  showSlide(slideIndex+step);
 }
-q('prev-slide').addEventListener('click',()=>moveSlide(-1));
-q('next-slide').addEventListener('click',()=>moveSlide(1));
-hero.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){hovering=true;scheduleSlide();}});
-hero.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'){hovering=false;scheduleSlide();}});
+hero.addEventListener('keydown',event=>{
+ if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+  event.preventDefault();
+  moveSlide(event.key==='ArrowLeft'?-1:1);
+ }
+});
+hero.addEventListener('touchstart',event=>{
+ const t=event.touches[0];
+ touchStart=event.touches.length===1?[t.clientX,t.clientY]:null;
+},{passive:true});
+hero.addEventListener('touchend',event=>{
+ if(!touchStart)return;
+ const t=event.changedTouches[0];
+ const dx=t.clientX-touchStart[0],dy=t.clientY-touchStart[1];
+ touchStart=null;
+ if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.4)moveSlide(dx<0?1:-1);
+},{passive:true});
+hero.addEventListener('touchcancel',()=>{touchStart=null;},{passive:true});
 hero.addEventListener('focusin',()=>{userNavigated=true;scheduleSlide();});
 document.addEventListener('visibilitychange',scheduleSlide);
 motion.addEventListener?.('change',scheduleSlide);
