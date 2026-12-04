@@ -134,13 +134,14 @@ function select(v,button){
  if(available) publicLink.href=available;
  player.hidden=false;
  q('player-status').textContent=available
-  ? 'Audio from the complete recording is not yet online. A public recitation is available separately.'
-  : 'Audio from the complete recording is not yet online.';
+  ? 'Audio from the complete recording is not yet available here. A public recitation is available separately.'
+  : 'Audio from the complete recording is not yet available here.';
 }
 function render(){
  const filtering=Boolean(fold(search.value)),filtered=matches(),show=expanded||filtering?filtered:filtered.slice(0,6);
  tracks.replaceChildren();
  all.hidden=filtering;
+ q('clear-search').hidden=search.value.length===0;
  all.firstChild.textContent=expanded?'Show fewer sūrahs ':'Show all 114 sūrahs ';
  all.querySelector('use').setAttribute('href',expanded?'#icon-up':'#icon-down');
  all.setAttribute('aria-expanded',String(expanded));
@@ -150,16 +151,17 @@ function render(){
  for(const v of show){
    const item=document.createElement('li');const button=document.createElement('button');
    button.className='track';button.type='button';button.dataset.surah=String(v.n);button.setAttribute('aria-pressed',String(selected===v.n));
-   for(const [c,t] of [['n',v.num],['en',v.en],['ar',v.ar],['chev','↗']]){
+   for(const [c,t] of [['n',v.num],['en',v.en],['ar',v.ar],['chev','']]){
      const span=document.createElement('span');span.className=c;span.textContent=t;
      if(c==='ar'){span.lang='ar';span.dir='rtl';}
-     if(c==='chev'){span.setAttribute('aria-hidden','true');span.innerHTML='<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 12 12 4M5 4h7v7"/></svg>';}
+     if(c==='chev'){span.setAttribute('aria-hidden','true');span.innerHTML='<svg class="icon" aria-hidden="true"><use href="#icon-down"/></svg>';}
      button.append(span);
    }
    button.addEventListener('click',()=>select(v,button));item.append(button);tracks.append(item);
  }
 }
 search.addEventListener('input',render);
+q('clear-search').addEventListener('click',()=>{search.value='';render();search.focus();});
 all.addEventListener('click',()=>{expanded=!expanded;render();if(!expanded){search.scrollIntoView({block:'center'});all.focus({preventScroll:true});}});
 function closePlayer() {
  player.hidden=true;
@@ -174,15 +176,17 @@ document.addEventListener('keydown',event=>{
 });
 const playerPanel=q('public-player'), embedHost=q('public-embed'), embedTitle=q('public-player-title');
 const embedButtons=[...document.querySelectorAll('[data-audio]')];
-let activeEmbedButton=null;
+let activeEmbedButton=null,embedTimer;
+const embedState=q('embed-state'),retryEmbed=q('retry-embed');
 function closeEmbed(){
  if(playerPanel.hidden)return;
- embedHost.replaceChildren();playerPanel.hidden=true;
+ clearTimeout(embedTimer);embedHost.replaceChildren();embedHost.setAttribute('aria-busy','false');playerPanel.hidden=true;
  if(activeEmbedButton){activeEmbedButton.setAttribute('aria-expanded','false');activeEmbedButton.focus({preventScroll:true});}
  activeEmbedButton=null;
 }
-function openEmbed(button){
- if(button===activeEmbedButton){closeEmbed();return;}
+function openEmbed(button,retry=false){
+ if(button===activeEmbedButton&&!retry){closeEmbed();return;}
+ clearTimeout(embedTimer);
  const n=Number(button.dataset.audio),name=list[n-1]?.en,trackUrl=publicAudio[n];
  if(!name||!trackUrl)return;
  const embedUrl=new URL(trackUrl);
@@ -196,15 +200,34 @@ function openEmbed(button){
  q('public-fallback').href=trackUrl;
  embedButtons.forEach(b=>b.setAttribute('aria-expanded',String(b===button)));
  activeEmbedButton=button;
+ embedState.textContent='Loading the Audiomack player…';
+ embedHost.setAttribute('aria-busy','true');
+ retryEmbed.hidden=true;
+ const delayed=()=>{
+   if(!embedHost.contains(frame))return;
+   embedHost.setAttribute('aria-busy','false');
+   embedState.textContent='The player did not respond. Try again or open the recording directly on Audiomack.';
+   retryEmbed.hidden=false;
+ };
+ frame.addEventListener('load',()=>{
+   if(!embedHost.contains(frame))return;
+   clearTimeout(embedTimer);
+   embedHost.setAttribute('aria-busy','false');
+   embedState.textContent='Use the player below, or open the recording directly on Audiomack.';
+   retryEmbed.hidden=true;
+ },{once:true});
+ frame.addEventListener('error',()=>{clearTimeout(embedTimer);delayed();},{once:true});
  embedHost.replaceChildren(frame);
+ embedTimer=setTimeout(delayed,9000);
  playerPanel.hidden=false;
  embedTitle.focus({preventScroll:true});
  playerPanel.scrollIntoView({block:'nearest'});
 }
 embedButtons.forEach(button=>button.addEventListener('click',()=>openEmbed(button)));
 q('public-player-close').addEventListener('click',closeEmbed);
+retryEmbed.addEventListener('click',()=>{if(activeEmbedButton)openEmbed(activeEmbedButton,true);});
 playerPanel.addEventListener('keydown',event=>{if(event.key==='Escape')closeEmbed();});
-const shared=q('shared'), manualLink=q('copy-fallback');
+const shared=q('shared'), manualLink=q('copy-fallback'),manualWrap=q('copy-fallback-wrap');
 function shareableUrl() {
  if(!['http:','https:'].includes(location.protocol)){shared.textContent='Open the hosted website to share this page.';return null;}
  const url=new URL(location.href);
@@ -214,13 +237,13 @@ function shareableUrl() {
 async function copyShare(url) {
  try{
   await navigator.clipboard.writeText(url);
-  manualLink.hidden=true;
+  manualWrap.hidden=true;
   shared.textContent='Page link copied.';
  }catch{
   manualLink.value=url;
-  manualLink.hidden=false;
+  manualWrap.hidden=false;
   manualLink.focus();manualLink.select();
-  shared.textContent='Select and copy the page link above.';
+  shared.textContent='Could not copy automatically. Copy the page link above.';
  }
 }
 q('copy').addEventListener('click',()=>{const url=shareableUrl();if(url)copyShare(url);});
@@ -228,8 +251,11 @@ q('share').addEventListener('click',async()=>{
  const url=shareableUrl();
  if(!url)return;
  if(navigator.share){
-  try{await navigator.share({title:document.title,url});return;}
+  const button=q('share');
+  button.disabled=true;
+  try{await navigator.share({title:document.title,url});shared.textContent='Share action completed.';return;}
   catch(error){if(error.name==='AbortError')return;}
+  finally{button.disabled=false;}
  }
  await copyShare(url);
 });

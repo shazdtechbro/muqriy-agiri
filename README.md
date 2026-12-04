@@ -21,3 +21,11 @@ Open `http://localhost:4177/`. Use the server or HTTPS to test the clipboard and
 - The public site acknowledges historical influence from Markaz in text, without using the institution's crest or implying endorsement.
 
 The full recording and payment details are not connected. For launch, approve the master recording rights and credits, prepare a reviewed track manifest and deliver audio from managed media storage rather than Git. Confirm the support recipient and payment setup before adding any contribution flow.
+
+## Interface rules
+
+- Navy is the brand color. Pale blue marks hover and selected states. White and gray establish reading surfaces.
+- Georgia headings and system sans UI use a small type scale; the Arabic content uses Arabic-capable fallback fonts. The 4/8px rhythm and single 4px control radius apply throughout.
+- All navigation icons share a 24px outline system drawn at 20px. No gradient, glow, emoji, decorative status dot, or nested card is used.
+- The archive has a visible field label, match count, empty results and a clear control. The Audiomack player offers loading, timeout, retry and a direct link. Copy has a success message and a manual fallback. No submission form or payment workflow is connected.
+- Vercel serves the favicon and Open Graph preview at the public hostname; it keeps this preview out of search via a noindex header.
