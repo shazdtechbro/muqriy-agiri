@@ -116,6 +116,10 @@ An-Nās|الناس`;
 const fold=s=>s.normalize('NFKD').replace(/[\p{M}ʾʿ’'\s-]/gu,'').toLowerCase().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const aliases={1:'fatiha fatihah alfatihah',3:'al imran ali imran',17:'bani israel',36:'yasin yaseen',55:'rahman rehman ar rahman',67:'mulk',94:'inshirah',111:'lahab al-lahab tabbat'};
 const q=s=>document.getElementById(s), tracks=q('tracks'), all=q('all'), search=q('search'), player=q('player');
+const publicAudio={
+  24:'https://audiomack.com/agirishakir/song/suuratu-noor',
+  67:'https://audiomack.com/agirishakir/song/12670194',
+};
 const list=raw.split('\n').map((line,i)=>{
  const n=i+1,[en,ar]=line.split('|'),num=String(n).padStart(3,'0');return{n,num,en,ar,
  key:[en,ar,...(aliases[n]||'').split(' ')].map(fold)};
@@ -125,14 +129,20 @@ function select(v,button){
  selected=v.n;
  tracks.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
  q('player-title').textContent=v.num+' / '+v.en;
+ const available = publicAudio[v.n], publicLink=q('public-version');
+ publicLink.hidden=!available;
+ if(available) publicLink.href=available;
  player.hidden=false;
+ q('player-status').textContent=available
+  ? 'Audio from the complete recording is not yet online. A public recitation is available separately.'
+  : 'Audio from the complete recording is not yet online.';
 }
 function render(){
  const filtering=Boolean(fold(search.value)),filtered=matches(),show=expanded||filtering?filtered:filtered.slice(0,6);
  tracks.replaceChildren();
  all.hidden=filtering;
  all.firstChild.textContent=expanded?'Show fewer sūrahs ':'Show all 114 sūrahs ';
- all.querySelector('svg').style.transform=expanded?'rotate(180deg)':'';
+ all.querySelector('use').setAttribute('href',expanded?'#icon-up':'#icon-down');
  all.setAttribute('aria-expanded',String(expanded));
  all.setAttribute('aria-controls','tracks');
  q('count').textContent=filtering?filtered.length+' of 114':show.length+' of 114';
@@ -151,12 +161,77 @@ function render(){
 }
 search.addEventListener('input',render);
 all.addEventListener('click',()=>{expanded=!expanded;render();if(!expanded){search.scrollIntoView({block:'center'});all.focus({preventScroll:true});}});
-q('closeplayer').addEventListener('click',()=>{player.hidden=true;const button=tracks.querySelector('[data-surah="'+selected+'"]');selected=null;if(button){button.setAttribute('aria-pressed','false');button.focus({preventScroll:true});}else{search.focus({preventScroll:true});}});
-q('copy').addEventListener('click',async()=>{
- const url=new URL(location.href);url.hash='';try{
- await navigator.clipboard.writeText(url.href);
- q('shared').textContent='Archive link copied.';
- }catch{q('shared').textContent='Copy the link from your browser’s address bar.';}
+function closePlayer() {
+ player.hidden=true;
+ const button=tracks.querySelector('[data-surah="'+selected+'"]');
+ selected=null;
+ if(button){button.setAttribute('aria-pressed','false');button.focus({preventScroll:true});}
+ else{search.focus({preventScroll:true});}
+}
+q('closeplayer').addEventListener('click',closePlayer);
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!player.hidden&&(player.contains(document.activeElement)||tracks.contains(document.activeElement)))closePlayer();
+});
+const playerPanel=q('public-player'), embedHost=q('public-embed'), embedTitle=q('public-player-title');
+const embedButtons=[...document.querySelectorAll('[data-audio]')];
+let activeEmbedButton=null;
+function closeEmbed(){
+ if(playerPanel.hidden)return;
+ embedHost.replaceChildren();playerPanel.hidden=true;
+ if(activeEmbedButton){activeEmbedButton.setAttribute('aria-expanded','false');activeEmbedButton.focus({preventScroll:true});}
+ activeEmbedButton=null;
+}
+function openEmbed(button){
+ if(button===activeEmbedButton){closeEmbed();return;}
+ const n=Number(button.dataset.audio),name=list[n-1]?.en,trackUrl=publicAudio[n];
+ if(!name||!trackUrl)return;
+ const embedUrl=new URL(trackUrl);
+ embedUrl.pathname='/embed'+embedUrl.pathname;
+ const frame=document.createElement('iframe');
+ frame.title=name+' · Audiomack player';
+ frame.src=embedUrl.href;
+ frame.allow='encrypted-media';
+ frame.referrerPolicy='strict-origin-when-cross-origin';
+ embedTitle.textContent=name+' on Audiomack';
+ q('public-fallback').href=trackUrl;
+ embedButtons.forEach(b=>b.setAttribute('aria-expanded',String(b===button)));
+ activeEmbedButton=button;
+ embedHost.replaceChildren(frame);
+ playerPanel.hidden=false;
+ embedTitle.focus({preventScroll:true});
+ playerPanel.scrollIntoView({block:'nearest'});
+}
+embedButtons.forEach(button=>button.addEventListener('click',()=>openEmbed(button)));
+q('public-player-close').addEventListener('click',closeEmbed);
+playerPanel.addEventListener('keydown',event=>{if(event.key==='Escape')closeEmbed();});
+const shared=q('shared'), manualLink=q('copy-fallback');
+function shareableUrl() {
+ if(!['http:','https:'].includes(location.protocol)){shared.textContent='Open the hosted website to share this page.';return null;}
+ const url=new URL(location.href);
+ url.hash='';url.search='';
+ return url.href;
+}
+async function copyShare(url) {
+ try{
+  await navigator.clipboard.writeText(url);
+  manualLink.hidden=true;
+  shared.textContent='Page link copied.';
+ }catch{
+  manualLink.value=url;
+  manualLink.hidden=false;
+  manualLink.focus();manualLink.select();
+  shared.textContent='Select and copy the page link above.';
+ }
+}
+q('copy').addEventListener('click',()=>{const url=shareableUrl();if(url)copyShare(url);});
+q('share').addEventListener('click',async()=>{
+ const url=shareableUrl();
+ if(!url)return;
+ if(navigator.share){
+  try{await navigator.share({title:document.title,url});return;}
+  catch(error){if(error.name==='AbortError')return;}
+ }
+ await copyShare(url);
 });
 render();
 })();
