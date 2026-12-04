@@ -115,73 +115,107 @@ Al-Falaq|الفلق
 An-Nās|الناس`;
 const fold=s=>s.normalize('NFKD').replace(/[\p{M}ʾʿ’'\s-]/gu,'').toLowerCase().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const aliases={1:'fatiha fatihah alfatihah',3:'al imran ali imran',17:'bani israel',36:'yasin yaseen',55:'rahman rehman ar rahman',67:'mulk',94:'inshirah',111:'lahab al-lahab tabbat'};
-const q=s=>document.getElementById(s), tracks=q('tracks'), all=q('all'), search=q('search'), player=q('player');
-const publicAudio={
-  24:'https://audiomack.com/agirishakir/song/suuratu-noor',
-  67:'https://audiomack.com/agirishakir/song/12670194',
+
+const q=s=>document.getElementById(s), tracks=q('tracks'), search=q('search'), all=q('all');
+const domain='https://audiomack.com/agirishakir';
+const audioSlugs={
+  1:'suratu-l-fatihi',18:'19084592',24:'suuratu-noor',25:'suratul-furqoon',36:'suratu-yasin',
+  58:'surat-al-mujadilah',59:'suratu-l-hashr',60:'suratu-l-mumtahina',61:'suratu-as-saf',
+  62:'suratu-l-jumah',63:'suratu-l-munafiqoon',64:'suratu-tagabun',65:'surah-at-tolaq',
+  66:'suratu-ttahrim',67:'12670194'
 };
+const publicAudio=Object.fromEntries(Object.entries(audioSlugs).map(([n,slug])=>[n,domain+'/song/'+slug]));
 const list=raw.split('\n').map((line,i)=>{
- const n=i+1,[en,ar]=line.split('|'),num=String(n).padStart(3,'0');return{n,num,en,ar,
- key:[en,ar,...(aliases[n]||'').split(' ')].map(fold)};
+ const n=i+1,[en,ar]=line.split('|'),num=String(n).padStart(3,'0');
+ return {n,num,en,ar,key:[en,ar,...(aliases[n]||'').split(' ')].map(fold)};
 });
-let selected=null,expanded=false;const matches=()=>{const key=fold(search.value);return key?list.filter(v=>/^\d+$/.test(key)?v.n===Number(key):v.key.some(w=>w.includes(key))):list};
-function select(v,button){
- selected=v.n;
- tracks.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
- q('player-title').textContent=v.num+' / '+v.en;
- const available = publicAudio[v.n], publicLink=q('public-version');
- publicLink.hidden=!available;
- if(available) publicLink.href=available;
- player.hidden=false;
- q('player-status').textContent=available
-  ? 'Audio from the complete recording is not yet available here. A public recitation is available separately.'
-  : 'Audio from the complete recording is not yet available here.';
+function icon(name){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  const use=document.createElementNS('http://www.w3.org/2000/svg','use');
+  svg.setAttribute('class','icon');svg.setAttribute('aria-hidden','true');
+  use.setAttribute('href','#icon-'+name);svg.append(use);return svg;
 }
+function element(tag,className,text){
+ const el=document.createElement(tag);
+ if(className)el.className=className;
+ if(text)el.textContent=text;
+ return el;
+}
+const slides=[...document.querySelectorAll('.hero-slide')];
+const slideNames=['Ma’adubatul Qur’an','The sūrah index','About the recording'];
+let slideIndex=0;
+function showSlide(i){
+ slideIndex=(i+slides.length)%slides.length;
+ slides.forEach((slide,n)=>slide.hidden=n!==slideIndex);
+ q('slide-status').textContent=slideNames[slideIndex]+' · '+(slideIndex+1)+' of '+slides.length;
+}
+q('prev-slide').addEventListener('click',()=>showSlide(slideIndex-1));
+q('next-slide').addEventListener('click',()=>showSlide(slideIndex+1));
+document.querySelector('.hero-controls').hidden=false;
+
+const featured=q('featured-tracks');
+const featuredNumbers=new Set([...featured.querySelectorAll('[data-audio]')].map(el=>Number(el.dataset.audio)));
+const additional=[];
+for(const v of list.filter(v=>publicAudio[v.n]&&!featuredNumbers.has(v.n))){
+ const row=document.createElement('li');
+ const play=element('button','recording-play icon-button');
+ play.type='button';play.dataset.audio=v.n;play.setAttribute('aria-label','Open '+v.en+' audio player');
+ play.setAttribute('aria-expanded','false');play.setAttribute('aria-controls','public-player');play.append(icon('play'));
+ const name=element('div','recording-name');name.append(element('h3','',v.en),element('p','','Sūrah '+v.n));
+ const arabic=element('span','recording-arabic arabic',v.ar);arabic.lang='ar';arabic.dir='rtl';
+ const link=element('a','recording-external text-link');link.href=publicAudio[v.n];link.setAttribute('aria-label','Open '+v.en+' on Audiomack');link.append(icon('out'));
+ row.append(play,name,arabic,link);row.hidden=true;featured.append(row);additional.push(row);
+}
+const allRecordings=q('all-recordings');
+let moreRecordings=false;
+function updateRecordings(){
+ additional.forEach(li=>li.hidden=!moreRecordings);
+ allRecordings.setAttribute('aria-expanded',String(moreRecordings));
+ allRecordings.firstChild.textContent=moreRecordings?'Show fewer recitations ':'Show all '+Object.keys(publicAudio).length+' recitations ';
+ allRecordings.querySelector('use').setAttribute('href',moreRecordings?'#icon-up':'#icon-down');
+ allRecordings.hidden=additional.length===0;
+}
+allRecordings.addEventListener('click',()=>{
+ moreRecordings=!moreRecordings;
+ if(!moreRecordings&&activeEmbedButton&&additional.some(li=>li.contains(activeEmbedButton))){
+  closeEmbed(false);
+  allRecordings.focus();
+ }
+ updateRecordings();
+});
+
+let expanded=false;
+const matches=()=>{const key=fold(search.value);return key?list.filter(v=>/^\d+$/.test(key)?v.n===Number(key):v.key.some(w=>w.includes(key))):list};
 function render(){
- const filtering=Boolean(fold(search.value)),filtered=matches(),show=expanded||filtering?filtered:filtered.slice(0,6);
+ const filtering=Boolean(fold(search.value)), filtered=matches(), shown=expanded||filtering?filtered:filtered.slice(0,8);
  tracks.replaceChildren();
- all.hidden=filtering;
- q('clear-search').hidden=search.value.length===0;
+ all.hidden=filtering; q('clear-search').hidden=search.value.length===0;
  all.firstChild.textContent=expanded?'Show fewer sūrahs ':'Show all 114 sūrahs ';
  all.querySelector('use').setAttribute('href',expanded?'#icon-up':'#icon-down');
  all.setAttribute('aria-expanded',String(expanded));
- all.setAttribute('aria-controls','tracks');
- q('count').textContent=filtering?filtered.length+' of 114':show.length+' of 114';
- q('noresults').hidden=filtered.length!==0;
- for(const v of show){
-   const item=document.createElement('li');const button=document.createElement('button');
-   button.className='track';button.type='button';button.dataset.surah=String(v.n);button.setAttribute('aria-pressed',String(selected===v.n));
-   for(const [c,t] of [['n',v.num],['en',v.en],['ar',v.ar],['chev','']]){
-     const span=document.createElement('span');span.className=c;span.textContent=t;
-     if(c==='ar'){span.lang='ar';span.dir='rtl';}
-     if(c==='chev'){span.setAttribute('aria-hidden','true');span.innerHTML='<svg class="icon" aria-hidden="true"><use href="#icon-down"/></svg>';}
-     button.append(span);
-   }
-   button.addEventListener('click',()=>select(v,button));item.append(button);tracks.append(item);
+ q('count').textContent=shown.length+' of 114';q('noresults').hidden=filtered.length!==0;
+ for(const v of shown){
+  const item=document.createElement('li');item.className='track';
+  const arabic=element('span','ar arabic',v.ar);arabic.lang='ar';arabic.dir='rtl';
+  item.append(element('span','n',v.num),element('span','en',v.en),arabic);
+  if(publicAudio[v.n]){
+   const link=element('a','track-link');link.href=publicAudio[v.n];
+   link.setAttribute('aria-label','Listen to '+v.en+' on Audiomack');link.append(icon('out'));item.append(link);
+  }
+  tracks.append(item);
  }
 }
 search.addEventListener('input',render);
 q('clear-search').addEventListener('click',()=>{search.value='';render();search.focus();});
 all.addEventListener('click',()=>{expanded=!expanded;render();if(!expanded){search.scrollIntoView({block:'center'});all.focus({preventScroll:true});}});
-function closePlayer() {
- player.hidden=true;
- const button=tracks.querySelector('[data-surah="'+selected+'"]');
- selected=null;
- if(button){button.setAttribute('aria-pressed','false');button.focus({preventScroll:true});}
- else{search.focus({preventScroll:true});}
-}
-q('closeplayer').addEventListener('click',closePlayer);
-document.addEventListener('keydown',event=>{
- if(event.key==='Escape'&&!player.hidden&&(player.contains(document.activeElement)||tracks.contains(document.activeElement)))closePlayer();
-});
 const playerPanel=q('public-player'), embedHost=q('public-embed'), embedTitle=q('public-player-title');
 const embedButtons=[...document.querySelectorAll('[data-audio]')];
 let activeEmbedButton=null,embedTimer;
 const embedState=q('embed-state'),retryEmbed=q('retry-embed');
-function closeEmbed(){
+function closeEmbed(restoreFocus=true){
  if(playerPanel.hidden)return;
  clearTimeout(embedTimer);embedHost.replaceChildren();embedHost.setAttribute('aria-busy','false');playerPanel.hidden=true;
- if(activeEmbedButton){activeEmbedButton.setAttribute('aria-expanded','false');activeEmbedButton.focus({preventScroll:true});}
+ if(activeEmbedButton){activeEmbedButton.setAttribute('aria-expanded','false');if(restoreFocus)activeEmbedButton.focus({preventScroll:true});}
  activeEmbedButton=null;
 }
 function openEmbed(button,retry=false){
@@ -213,7 +247,7 @@ function openEmbed(button,retry=false){
    if(!embedHost.contains(frame))return;
    clearTimeout(embedTimer);
    embedHost.setAttribute('aria-busy','false');
-   embedState.textContent='Use the player below, or open the recording directly on Audiomack.';
+   embedState.textContent='';
    retryEmbed.hidden=true;
  },{once:true});
  frame.addEventListener('error',()=>{clearTimeout(embedTimer);delayed();},{once:true});
@@ -224,40 +258,9 @@ function openEmbed(button,retry=false){
  playerPanel.scrollIntoView({block:'nearest'});
 }
 embedButtons.forEach(button=>button.addEventListener('click',()=>openEmbed(button)));
-q('public-player-close').addEventListener('click',closeEmbed);
+q('public-player-close').addEventListener('click',()=>closeEmbed());
 retryEmbed.addEventListener('click',()=>{if(activeEmbedButton)openEmbed(activeEmbedButton,true);});
 playerPanel.addEventListener('keydown',event=>{if(event.key==='Escape')closeEmbed();});
-const shared=q('shared'), manualLink=q('copy-fallback'),manualWrap=q('copy-fallback-wrap');
-function shareableUrl() {
- if(!['http:','https:'].includes(location.protocol)){shared.textContent='Open the hosted website to share this page.';return null;}
- const url=new URL(location.href);
- url.hash='';url.search='';
- return url.href;
-}
-async function copyShare(url) {
- try{
-  await navigator.clipboard.writeText(url);
-  manualWrap.hidden=true;
-  shared.textContent='Page link copied.';
- }catch{
-  manualLink.value=url;
-  manualWrap.hidden=false;
-  manualLink.focus();manualLink.select();
-  shared.textContent='Could not copy automatically. Copy the page link above.';
- }
-}
-q('copy').addEventListener('click',()=>{const url=shareableUrl();if(url)copyShare(url);});
-q('share').addEventListener('click',async()=>{
- const url=shareableUrl();
- if(!url)return;
- if(navigator.share){
-  const button=q('share');
-  button.disabled=true;
-  try{await navigator.share({title:document.title,url});shared.textContent='Share action completed.';return;}
-  catch(error){if(error.name==='AbortError')return;}
-  finally{button.disabled=false;}
- }
- await copyShare(url);
-});
+updateRecordings();
 render();
 })();
