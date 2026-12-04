@@ -149,9 +149,40 @@ function showSlide(i){
  slides.forEach((slide,n)=>slide.hidden=n!==slideIndex);
  q('slide-status').textContent=slideNames[slideIndex]+' · '+(slideIndex+1)+' of '+slides.length;
 }
-q('prev-slide').addEventListener('click',()=>showSlide(slideIndex-1));
-q('next-slide').addEventListener('click',()=>showSlide(slideIndex+1));
+// Keep the slideshow quiet while its controls or links are being used.
+const hero=document.querySelector('.hero');
+const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+let autoTimer,userNavigated=false,hovering=false,inView=true;
+function scheduleSlide(){
+ window.clearTimeout(autoTimer);
+ const running=slides.length>1&&!motion.matches&&!userNavigated&&!hovering&&inView&&!document.hidden;
+ q('slide-status').setAttribute('aria-live',running?'off':'polite');
+ if(running)autoTimer=window.setTimeout(()=>{
+  showSlide(slideIndex+1);
+  scheduleSlide();
+ },7000);
+}
+function moveSlide(step){
+ userNavigated=true;
+ scheduleSlide();
+ showSlide(slideIndex+step);
+}
+q('prev-slide').addEventListener('click',()=>moveSlide(-1));
+q('next-slide').addEventListener('click',()=>moveSlide(1));
+hero.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){hovering=true;scheduleSlide();}});
+hero.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'){hovering=false;scheduleSlide();}});
+hero.addEventListener('focusin',()=>{userNavigated=true;scheduleSlide();});
+document.addEventListener('visibilitychange',scheduleSlide);
+motion.addEventListener?.('change',scheduleSlide);
+if('IntersectionObserver' in window){
+ const observer=new IntersectionObserver(([entry])=>{
+  inView=entry.isIntersecting&&entry.intersectionRatio>=.25;
+  scheduleSlide();
+ },{threshold:.25});
+ observer.observe(hero);
+}
 document.querySelector('.hero-controls').hidden=false;
+scheduleSlide();
 
 const featured=q('featured-tracks');
 const featuredNumbers=new Set([...featured.querySelectorAll('[data-audio]')].map(el=>Number(el.dataset.audio)));
